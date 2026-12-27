@@ -1,0 +1,206 @@
+# AeroMon on the cluster, at https://aeromon.frostbit.in behind the Cloudflare Access sign-in.
+# The page has no login of its own. Argo CD applies this folder with kustomize.
+#
+# Before the first apply:
+#   - on the NFS server, create /nfsshare/apps/aeromon owned by uid 1000
+#   - in Google Secret Manager, create aeromon-ssh-login: {"username", "password", "community"}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aeromon
+  labels: {app: aeromon}
+  annotations:
+    catalog.frostbit.in/purpose: "AeroMon: watches the Aerohive access points and their clients"
+---
+# The read-only SSH login on the access points, and their SNMP community.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ssh-login
+  namespace: aeromon
+  labels: {app: aeromon}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: google}
+  target: {name: ssh-login, creationPolicy: Orphan}
+  dataFrom:
+  - extract: {key: aeromon-ssh-login}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-aeromon
+  labels: {app: aeromon}
+spec:
+  accessModes: [ReadWriteMany]
+  capacity: {storage: 1Gi}
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: aeromon, name: nfs}
+  nfs: {server: 10.10.101.210, path: /nfsshare/apps/aeromon}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: nfs, namespace: aeromon}
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: nfs-aeromon
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: service
+  namespace: aeromon
+  labels: {app: aeromon, service-type: internal}
+  annotations:
+    lbipam.cilium.io/ips: "10.10.100.68"
+spec:
+  type: LoadBalancer
+  # Local keeps the sender's address, so a syslog message shows which access point sent it.
+  externalTrafficPolicy: Local
+  selector: {app: aeromon}
+  ports:
+  - {name: web, port: 80, targetPort: 8650}
+  - {name: syslog, port: 514, targetPort: 5514, protocol: UDP}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deploy
+  namespace: aeromon
+  labels: {app: aeromon}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate  # one writer to the database
+  selector:
+    matchLabels: {app: aeromon}
+  template:
+    metadata:
+      labels: {app: aeromon}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+      # The only thing not in Python's standard library, for the SSH readings. Needs internet at start.
+      - name: paramiko
+        image: &python docker.io/library/python:3.13.18-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+        command: [pip, install, --no-cache-dir, --disable-pip-version-check, --target, /deps, paramiko==3.5.1]
+        env:
+        - {name: HOME, value: /tmp}
+        securityContext: &locked {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+        volumeMounts:
+        - {name: deps, mountPath: /deps}
+        - {name: tmp, mountPath: /tmp}
+      containers:
+      - name: aeromon
+        image: *python
+        command: [python, -u, /code/run.py, --config, /code/config.json]
+        env:
+        - {name: PYTHONPATH, value: /deps}
+        - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+        - {name: TZ, value: America/New_York}
+        - name: AEROMON_SSH_USERNAME
+          valueFrom: {secretKeyRef: {name: ssh-login, key: username}}
+        - name: AEROMON_SSH_PASSWORD
+          valueFrom: {secretKeyRef: {name: ssh-login, key: password}}
+        - name: AEROMON_COMMUNITY
+          valueFrom: {secretKeyRef: {name: ssh-login, key: community}}
+        ports:
+        - {containerPort: 8650}
+        - {containerPort: 5514, protocol: UDP}
+        readinessProbe:
+          httpGet: {path: /api/summary, port: 8650}
+        securityContext: *locked
+        resources:
+          requests: {cpu: 20m, memory: 64Mi}
+          limits: {memory: 384Mi}
+        volumeMounts:
+        - {name: code, mountPath: /code, readOnly: true}
+        - {name: deps, mountPath: /deps, readOnly: true}
+        - {name: data, mountPath: /data}
+        - {name: tmp, mountPath: /tmp}
+      volumes:
+      - name: code
+        configMap:
+          name: code
+          items:
+          - {key: run.py, path: run.py}
+          - {key: config.json, path: config.json}
+          - {key: __init__.py, path: aeromon/__init__.py}
+          - {key: cli.py, path: aeromon/cli.py}
+          - {key: poller.py, path: aeromon/poller.py}
+          - {key: snmp.py, path: aeromon/snmp.py}
+          - {key: store.py, path: aeromon/store.py}
+          - {key: syslogd.py, path: aeromon/syslogd.py}
+          - {key: web.py, path: aeromon/web.py}
+          - {key: index.html, path: aeromon/static/index.html}
+      - {name: deps, emptyDir: {sizeLimit: 100Mi}}
+      - {name: tmp, emptyDir: {sizeLimit: 50Mi}}
+      - {name: data, persistentVolumeClaim: {claimName: nfs}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  annotations:
+    cert-manager.io/cluster-issuer: cloudflare-issuer
+  labels: {app: aeromon}
+  name: gateway
+  namespace: aeromon
+spec:
+  gatewayClassName: cilium
+  infrastructure:
+    annotations:
+      external-dns.alpha.kubernetes.io/hostname: aeromon.frostbit.in
+  listeners:
+  - allowedRoutes:
+      namespaces:
+        from: Same
+    name: http
+    port: 80
+    protocol: HTTP
+  - hostname: aeromon.frostbit.in
+    name: https
+    port: 443
+    protocol: HTTPS
+    tls:
+      certificateRefs:
+      - kind: Secret
+        name: secret-tls-aeromon
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels: {app: aeromon}
+  name: route
+  namespace: aeromon
+spec:
+  parentRefs:
+  - name: gateway
+    namespace: aeromon
+  rules:
+  - backendRefs:
+    - name: service
+      port: 80
+    matches: null
+---
+apiVersion: networking.cfargotunnel.com/v1alpha1
+kind: TunnelBinding
+metadata:
+  labels: {app: aeromon}
+  name: tunnel
+  namespace: aeromon
+subjects:
+- name: gateway
+  spec:
+    fqdn: aeromon.frostbit.in
+    target: http://cilium-gateway-gateway.aeromon.svc.cluster.local:80
+tunnelRef:
+  kind: ClusterTunnel
+  name: k8s-cluster-tunnel

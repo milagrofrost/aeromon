@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AeroMon</title>
+<style>
+:root{
+  --bg:#f6f7f9;--panel:#fff;--panel2:#f0f2f5;--text:#16191f;--muted:#5f6673;--line:#e2e5ea;
+  --accent:#2f6fe4;--good:#1f9d55;--warn:#c98a00;--bad:#d64545;--chip:#eef2fb;
+  --s1:#2f6fe4;--s2:#e4572e;--s3:#17a398;--s4:#9b5de5;--s5:#c98a00;--s6:#5f6673;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--text:#e6e8ec;--muted:#9aa1ad;--line:#2a2f3a;
+  --accent:#6b9cff;--good:#3fc77b;--warn:#e0a82e;--bad:#ff6b6b;--chip:#222a3a;
+  --s1:#6b9cff;--s2:#ff8a65;--s3:#4dd0c0;--s4:#c39bff;--s5:#e0a82e;--s6:#9aa1ad;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+header .sp{flex:1}
+.muted{color:var(--muted)}
+button{font:inherit;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:7px;padding:5px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+main{padding:18px 20px;max-width:1500px;margin:0 auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .v{font-size:24px;font-weight:650}
+.kpi .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.aps{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:18px}
+.ap{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.ap h3{margin:0 0 2px;font-size:15px;display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--good)}
+.dot.down{background:var(--bad)}
+.radios{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.radio{background:var(--panel2);border-radius:8px;padding:8px 10px;font-size:13px}
+.radio b{font-size:16px}
+.bar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.meta{font-size:12px;color:var(--muted)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;flex-wrap:wrap}
+.tab{border:none;background:none;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;color:var(--muted)}
+.tab.on{color:var(--text);border-bottom-color:var(--accent)}
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+input,select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 9px}
+.tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:12px;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--panel)}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--panel2)}
+tr.off td{opacity:.5}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.snr{display:inline-block;min-width:34px;text-align:center;border-radius:5px;padding:0 5px;font-weight:600;color:#fff}
+.g{background:var(--good)}.w{background:var(--warn)}.b{background:var(--bad)}
+.chip{display:inline-block;background:var(--chip);border-radius:5px;padding:0 6px;font-size:12px}
+.ev{display:grid;grid-template-columns:140px 70px 1fr;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.ev:last-child{border-bottom:none}
+.et{font-weight:600;font-size:12px;text-transform:uppercase}
+.et.join{color:var(--good)}.et.leave{color:var(--muted)}.et.roam{color:var(--accent)}.et.band{color:var(--s4)}
+.et.ap_down,.et.port_down{color:var(--bad)}.et.ap_up,.et.port_up{color:var(--good)}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:10px;max-height:70vh;overflow:auto}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h4{margin:0 0 6px;font-size:13px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:180px}
+.chart .tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;white-space:nowrap;display:none;box-shadow:0 2px 8px #0002;z-index:2}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
+.legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(720px,100vw);background:var(--bg);border-left:1px solid var(--line);box-shadow:-6px 0 24px #0003;transform:translateX(105%);transition:transform .18s;z-index:10;overflow:auto;padding:18px}
+.drawer.open{transform:none}
+.drawer h2{margin:0;font-size:18px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+.kv div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.kv span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase}
+.hidden{display:none}
+.hm{display:grid;grid-template-columns:86px repeat(24,minmax(18px,1fr));gap:2px;font-size:11px;min-width:560px}
+.hm div{height:22px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.hm .lab{justify-content:flex-start;color:var(--muted)}
+.hmwrap{overflow-x:auto}
+.cmp{border-collapse:collapse;font-size:13px;margin-top:6px}
+.cmp td,.cmp th{padding:3px 10px;border-bottom:1px solid var(--line);text-align:right}
+.cmp td:first-child,.cmp th:first-child{text-align:left}
+@media (max-width:640px){main{padding:12px 16px}.charts{grid-template-columns:1fr}.ev{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>AeroMon</h1><span class="muted" id="updated">loading…</span>
+  <span class="sp"></span>
+  <select id="range" title="History range">
+    <option value="1">1 h</option><option value="6">6 h</option><option value="24" selected>24 h</option>
+    <option value="168">7 d</option><option value="720">30 d</option>
+  </select>
+  <button id="pollnow">Poll now</button>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div class="aps" id="aps"></div>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="clients">Clients</button>
+    <button class="tab" data-tab="events">Events</button>
+    <button class="tab" data-tab="radios">Radios</button>
+    <button class="tab" data-tab="neighbors">Neighbours</button>
+    <button class="tab" data-tab="trends">Trends &amp; changes</button>
+    <button class="tab" data-tab="syslog">Syslog</button>
+  </div>
+
+  <section id="t-clients">
+    <div class="toolbar">
+      <input id="cfilter" placeholder="Filter name / IP / MAC / AP…" size="30">
+      <label class="muted"><input type="checkbox" id="showoff"> show offline (24 h)</label>
+      <span class="muted" id="ccount"></span>
+    </div>
+    <div class="tablewrap"><table id="ctable"><thead><tr>
+      <th data-k="name">Client</th><th data-k="ip">IP</th><th data-k="ap_name">AP</th><th data-k="radio">Band</th>
+      <th data-k="wifi_gen">Wi-Fi</th><th data-k="channel" class="num">Ch</th><th data-k="snr" class="num">SNR</th><th data-k="airtime_pct" class="num">Airtime</th><th data-k="rssi" class="num">RSSI*</th>
+      <th data-k="tx_rate" class="num">Tx rate</th><th data-k="rx_rate" class="num">Rx rate</th>
+      <th data-k="total" class="num">Data</th><th data-k="uptime" class="num">Connected</th><th data-k="mac">MAC</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="meta">*RSSI is estimated as radio noise floor + SNR. Rates are the last PHY rate negotiated with the client.
+      Airtime is the share of the last poll interval the radio spent talking to that client (Tx + Rx). Wi-Fi generation for codes above Wi-Fi 4 is inferred.</p>
+  </section>
+
+  <section id="t-events" class="hidden">
+    <div class="toolbar">
+      <select id="evtype"><option value="">All events</option><option value="join">Join</option><option value="leave">Leave</option>
+        <option value="roam,band">Roam / band change</option><option value="ap_up,ap_down,port_up,port_down">AP / port up-down</option></select>
+    </div>
+    <div class="list" id="evlist"></div>
+  </section>
+
+  <section id="t-radios" class="hidden"><div class="charts" id="rcharts"></div></section>
+
+  <section id="t-neighbors" class="hidden">
+    <h4 style="margin:4px 0 8px">Channel scores <span class="meta" style="font-weight:400">· each AP's own ACSP cost per channel, lower is better (can be negative) · ● current · 24 h average in brackets</span></h4>
+    <div class="aps" id="cscores"></div>
+    <h4 style="margin:4px 0 8px">Overlapping networks</h4>
+    <div class="aps" id="nsum"></div>
+    <div class="toolbar">
+      <input id="nfilter" placeholder="Filter SSID / BSSID…" size="26">
+      <select id="nband"><option value="">Both bands</option><option value="2">2.4 GHz</option><option value="5">5 GHz</option></select>
+      <label class="muted"><input type="checkbox" id="nonly" checked> only ones overlapping your channels</label>
+      <span class="muted" id="ncount"></span>
+    </div>
+    <div class="tablewrap"><table id="ntable"><thead><tr>
+      <th>Network</th><th>BSSID</th><th>Band</th><th class="num">Ch</th><th>Width</th><th class="num">Strongest</th><th>Heard by</th><th>Overlaps your</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="meta">From each AP's background scan (<span class="mono">show acsp neighbor</span>) over the last hour. Overlap accounts for channel width: an 80 MHz network on 36 covers 36–48.</p>
+  </section>
+
+  <section id="t-trends" class="hidden">
+    <div class="card" style="margin-bottom:12px">
+      <h4>Log a change <span class="meta" style="font-weight:400">· marks every chart and compares conditions before vs after</span></h4>
+      <div class="toolbar" style="margin:6px 0 0">
+        <input id="anntext" placeholder="e.g. Basement 2.4 GHz power 20 → 14 dBm" size="44" maxlength="500">
+        <select id="annap"><option value="">Whole network</option></select>
+        <button id="annadd">Log change</button>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="toolbar" style="margin:0 0 8px">
+        <h4 style="margin:0">By hour of day</h4>
+        <select id="hmmetric">
+          <option value="util">Channel busy %</option><option value="intf">Interference %</option>
+          <option value="retry">Tx retry %</option><option value="airtime">Client airtime %</option>
+          <option value="clients">Clients</option><option value="weak">Weak clients (SNR &lt; 25)</option>
+          <option value="snr">Average client SNR (higher is better)</option>
+        </select>
+        <select id="hmradio"><option value="">All radios (worst)</option></select>
+        <select id="hmdays"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select>
+      </div>
+      <div id="heatmap"></div>
+    </div>
+    <h4>Change log</h4>
+    <div id="annlist"></div>
+  </section>
+
+  <section id="t-syslog" class="hidden">
+    <div class="toolbar"><input id="slq" placeholder="Search syslog…" size="30"><span class="muted" id="slcount"></span></div>
+    <div class="list" id="sllist"></div>
+  </section>
+</main>
+
+<aside class="drawer" id="drawer"></aside>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const api = (p, opt) => fetch(p, opt).then(r => r.json());
+const hours = () => +$("#range").value;
+let state = {summary:null, clients:[], sort:{k:"snr", d:-1}, tab:"clients", drawerMac:null};
+
+function fmtTime(t){const d=new Date(t*1000);return d.toLocaleDateString([], {month:"short",day:"numeric"})+" "+d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"})}
+function ago(t){const s=Date.now()/1000-t;return s<90?Math.round(s)+"s ago":s<5400?Math.round(s/60)+"m ago":s<172800?Math.round(s/3600)+"h ago":Math.round(s/86400)+"d ago"}
+function dur(s){if(s==null)return"";s=+s;const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m`}
+function bytes(b){if(b==null)return"";const u=["B","KB","MB","GB","TB"];let i=0;while(b>=1024&&i<4){b/=1024;i++}return b.toFixed(b<10&&i?1:0)+" "+u[i]}
+function mbps(kbps){return kbps==null?"":(kbps/1000).toFixed(kbps<10000?1:0)+" Mb/s"}
+function bps(v){if(v==null)return"";const u=["b/s","Kb/s","Mb/s","Gb/s"];let i=0;while(v>=1000&&i<3){v/=1000;i++}return v.toFixed(v<10&&i?1:0)+" "+u[i]}
+function snrCls(v){return v==null?"":v>=40?"g":v>=25?"w":"b"}
+function band(radio,ch){return ch>14?"5 GHz":ch?"2.4 GHz":radio}
+const cname = c => c.alias || c.hostname || c.ip || c.mac;
+const pct = v => v==null ? "–" : (v<10 ? v.toFixed(1) : Math.round(v)) + "%";
+const airCol = v => v==null ? "inherit" : v>=60 ? "var(--bad)" : v>=35 ? "var(--warn)" : "inherit";
+const retryCol = v => v==null ? "inherit" : v>=25 ? "var(--bad)" : v>=10 ? "var(--warn)" : "inherit";
+const gen = c => c.wifi_gen ? `<span class="chip" title="${esc(c.phymode)}" style="${c.wifi_gen<5?"color:var(--warn)":""}">Wi-Fi ${c.wifi_gen}</span>` : "";
+
+/* ---------- line chart ---------- */
+function lineChart(el, series, {fmt=v=>v, yMin, yMax, step=false, marks=markers()}={}){
+  const W=640,H=180,L=46,R=8,T=8,B=22;
+  const pts=series.flatMap(s=>s.points.filter(p=>p[1]!=null));
+  if(!pts.length){el.innerHTML='<p class="muted">No data yet.</p>';return}
+  let x0=Math.min(...pts.map(p=>p[0])),x1=Math.max(...pts.map(p=>p[0]));if(x1===x0)x1=x0+1;
+  let y0=yMin??Math.min(...pts.map(p=>p[1])),y1=yMax??Math.max(...pts.map(p=>p[1]));
+  if(y1===y0){y1+=1;y0-=yMin==null?1:0}
+  const pad=(y1-y0)*.08;if(yMax==null)y1+=pad;if(yMin==null)y0-=pad;
+  const X=t=>L+(t-x0)/(x1-x0)*(W-L-R),Y=v=>T+(1-(v-y0)/(y1-y0))*(H-T-B);
+  let g="";
+  for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,y=Y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10" fill="var(--muted)">${esc(fmt(v))}</text>`}
+  for(let i=0;i<=4;i++){const t=x0+(x1-x0)*i/4;const d=new Date(t*1000);const lab=(x1-x0)>172800?d.toLocaleDateString([], {month:"short",day:"numeric"}):d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});g+=`<text x="${X(t)}" y="${H-6}" text-anchor="${i==0?"start":i==4?"end":"middle"}" font-size="10" fill="var(--muted)">${lab}</text>`}
+  const paths=series.map(s=>{
+    let d="",prevT=null,gap=Math.max(180,(x1-x0)/60);
+    for(const [t,v] of s.points){ if(v==null){prevT=null;continue}
+      const cmd=(prevT==null||t-prevT>gap)?"M":"L";
+      if(step&&cmd==="L")d+=`L${X(t).toFixed(1)},${Y(s._last).toFixed(1)}`;
+      d+=`${cmd}${X(t).toFixed(1)},${Y(v).toFixed(1)}`;prevT=t;s._last=v}
+    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.6" stroke-linejoin="round"/>`}).join("");
+  const vis=marks.filter(m=>m.ts>=x0&&m.ts<=x1);
+  const mk=vis.map(m=>`<line x1="${X(m.ts)}" x2="${X(m.ts)}" y1="${T}" y2="${H-B}" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="4 3"/>`+
+    `<path d="M${X(m.ts)-5},${T} L${X(m.ts)+5},${T} L${X(m.ts)},${T+7}Z" fill="var(--warn)"/>`).join("");
+  el.innerHTML=`<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}${paths}${mk}<line class="cur" y1="${T}" y2="${H-B}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/></svg><div class="tip"></div></div>`+
+    (series.length>1||series[0].name?`<div class="legend">${series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>`:"");
+  const svg=el.querySelector("svg"),tip=el.querySelector(".tip"),cur=el.querySelector(".cur");
+  svg.addEventListener("mousemove",e=>{
+    const r=svg.getBoundingClientRect(),t=x0+((e.clientX-r.left)/r.width*W-L)/(W-L-R)*(x1-x0);
+    const rows=series.map(s=>{let best=null;for(const p of s.points)if(p[1]!=null&&(!best||Math.abs(p[0]-t)<Math.abs(best[0]-t)))best=p;return best&&[s,best]}).filter(Boolean);
+    if(!rows.length)return;const tt=rows[0][1][0];
+    cur.setAttribute("x1",X(tt));cur.setAttribute("x2",X(tt));cur.setAttribute("visibility","visible");
+    const near=vis.filter(m=>Math.abs(m.ts-t)<(x1-x0)/40);
+    tip.innerHTML=`<div class="muted">${fmtTime(tt)}</div>`+rows.map(([s,p])=>`<div><span style="color:${s.color}">●</span> ${esc(s.name||"")} <b>${esc(fmt(p[1]))}</b></div>`).join("")+
+      near.map(m=>`<div style="color:var(--warn);margin-top:3px">▼ ${esc(m.text)} <span class="muted">${fmtTime(m.ts)}</span></div>`).join("");
+    tip.style.display="block";const px=(X(tt)/W)*r.width;tip.style.left=Math.min(px+10,r.width-tip.offsetWidth)+"px";tip.style.top="4px"});
+  svg.addEventListener("mouseleave",()=>{tip.style.display="none";cur.setAttribute("visibility","hidden")});
+}
+const COLORS=["var(--s1)","var(--s2)","var(--s3)","var(--s4)","var(--s5)","var(--s6)"];
+
+/* ---------- summary ---------- */
+async function loadSummary(){
+  const s=state.summary=await api("/api/summary");
+  const up=s.aps.filter(a=>a.up).length;
+  const online=state.clients.filter(c=>c.online);
+  const snrs=online.map(c=>c.snr).filter(v=>v!=null);
+  const weak=snrs.filter(v=>v<25).length;
+  const lastOk=Math.max(0,...s.aps.map(a=>a.last_ok||0));
+  $("#updated").textContent=lastOk?"last poll "+ago(lastOk):"no successful poll yet";
+  $("#kpis").innerHTML=[
+    ["APs online",`${up}/${s.aps.length}`,up<s.aps.length?"var(--bad)":""],
+    ["Clients",online.length],
+    ["2.4 / 5 GHz",`${online.filter(c=>c.channel&&c.channel<=14).length} / ${online.filter(c=>c.channel>14).length}`],
+    ["Median SNR",snrs.length?snrs.sort((a,b)=>a-b)[snrs.length>>1]+" dB":"–"],
+    ["Weak clients (<25 dB)",weak,weak?"var(--warn)":""],
+    ["Wi-Fi 4 or older",online.filter(c=>c.wifi_gen&&c.wifi_gen<5).length],
+    ["Busiest radio airtime",(()=>{const r=s.aps.flatMap(a=>(a.radios||[]).map(x=>({...x,ap:a.name}))).filter(x=>x.airtime_pct!=null).sort((a,b)=>b.airtime_pct-a.airtime_pct)[0];return r?`${pct(r.airtime_pct)} <span class="meta">${esc(r.ap)} ${band(r.ifname,r.channel)}</span>`:"–"})()],
+  ].map(([l,v,c])=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="color:${c||"inherit"}">${v}</div></div>`).join("");
+  $("#aps").innerHTML=s.aps.map(a=>{
+    const radios=(a.radios||[]).map(r=>`<div class="radio"><div class="muted">${esc(r.ifname)} · ${band(r.ifname,r.channel)}</div>
+      <b>ch ${r.channel??"–"}</b> · ${r.txpower??"–"} dBm<br>noise ${r.noise??"–"} dBm · <b>${r.clients??0}</b> clients<br>
+      airtime <b style="color:${airCol(r.airtime_pct)}">${pct(r.airtime_pct)}</b> · retries <b style="color:${retryCol(r.retry_pct)}">${pct(r.retry_pct)}</b>
+      ${r.total_util!=null?`<br>channel busy <b style="color:${airCol(r.total_util)}">${r.total_util}%</b> · interference <b style="color:${airCol(r.intf_util*2)}">${r.intf_util}%</b>
+        ${r.summary&&!/^(ok|normal|good|data collecting)/i.test(r.summary)?`<br><span style="color:var(--warn)">⚠ ${esc(r.summary)}</span>`:""}`:""}</div>`).join("");
+    const nb=(a.neighbors||[]).map(n=>`<span class="chip">${esc(n.name||n.mac)}</span>`).join(" ");
+    const ports=(a.ports||[]).filter(p=>p.up||p.errors_24h).map(p=>`<span class="chip">${esc(p.ifname)} ${p.up?"up":"<b style='color:var(--bad)'>down</b>"}${p.errors_24h?` · <b style="color:var(--warn)">${p.errors_24h} errors/24h</b>`:""}</span>`).join(" ");
+    return `<div class="ap"><h3><span class="dot ${a.up?"":"down"}"></span>${esc(a.name)} <span class="meta">${esc(a.ip)}</span></h3>
+      <div class="meta">${esc(a.model||"")} ${esc((a.firmware||"").replace(/ build.*/,""))} ${a.uptime?"· up "+esc(a.uptime.replace(/, \d+ seconds/,"")):""}</div>
+      ${a.up?`<div class="radios">${radios}</div>
+      <div class="meta">CPU ${a.cpu}%<div class="bar"><i style="width:${a.cpu}%"></i></div></div>
+      <div class="meta" style="margin-top:4px">Memory ${a.mem}%<div class="bar"><i style="width:${a.mem}%"></i></div></div>
+      ${ports?`<div class="meta" style="margin-top:8px">Uplink: ${ports}</div>`:""}
+      ${nb?`<div class="meta" style="margin-top:6px">Wired neighbours: ${nb}</div>`:""}`
+      :`<p style="color:var(--bad);margin:8px 0 0">Not responding: ${esc(a.error||"")}</p><p class="meta">Last OK ${a.last_ok?ago(a.last_ok):"never"}</p>`}
+    </div>`}).join("");
+}
+
+/* ---------- clients ---------- */
+async function loadClients(){state.clients=await api("/api/clients?offline_hours=24");renderClients()}
+function renderClients(){
+  const f=$("#cfilter").value.toLowerCase(),off=$("#showoff").checked,{k,d}=state.sort;
+  let rows=state.clients.filter(c=>(off||c.online)&&(!f||[cname(c),c.ip,c.mac,c.ap_name,c.ssid,c.hostname].join(" ").toLowerCase().includes(f)));
+  const val=c=>k==="name"?cname(c).toLowerCase():k==="total"?(c.rx_bytes||0)+(c.tx_bytes||0):c[k];
+  rows.sort((a,b)=>{const x=val(a),y=val(b);return (x==null)-(y==null)||(x<y?-d:x>y?d:0)});
+  $("#ccount").textContent=`${rows.filter(c=>c.online).length} online`+(off?`, ${rows.filter(c=>!c.online).length} offline`:"");
+  $("#ctable tbody").innerHTML=rows.map(c=>`<tr data-mac="${c.mac}" class="${c.online?"":"off"}">
+    <td><b>${esc(cname(c))}</b>${c.alias&&c.hostname?` <span class="meta">${esc(c.hostname)}</span>`:""}</td>
+    <td>${esc(c.ip)}</td><td>${esc(c.ap_name||c.ap_ip)}</td><td>${band(c.radio,c.channel)}</td>
+    <td>${gen(c)}</td><td class="num">${c.channel??""}</td><td class="num"><span class="snr ${snrCls(c.snr)}">${c.snr??"–"}</span></td>
+    <td class="num" style="color:${airCol(c.airtime_pct)}">${c.online?pct(c.airtime_pct):""}</td>
+    <td class="num">${c.rssi??""}</td><td class="num">${mbps(c.tx_rate)}</td><td class="num">${mbps(c.rx_rate)}</td>
+    <td class="num">${bytes((c.rx_bytes||0)+(c.tx_bytes||0))}</td>
+    <td class="num">${c.online?dur(c.uptime):ago(c.last_seen)}</td><td class="mono">${c.mac}</td></tr>`).join("");
+}
+$("#ctable thead").addEventListener("click",e=>{const k=e.target.dataset.k;if(!k)return;state.sort={k,d:state.sort.k===k?-state.sort.d:(["name","ip","ap_name","radio","mac"].includes(k)?1:-1)};renderClients()});
+$("#ctable tbody").addEventListener("click",e=>{const tr=e.target.closest("tr");if(tr)openClient(tr.dataset.mac)});
+$("#cfilter").addEventListener("input",renderClients);$("#showoff").addEventListener("change",renderClients);
+
+/* ---------- client drawer ---------- */
+async function openClient(mac){
+  state.drawerMac=mac;const dr=$("#drawer");dr.classList.add("open");
+  const h=await api(`/api/client/${mac}?hours=${hours()}`);const c=h.client;if(!c)return;
+  const S=h.samples;const aps=[...new Set(S.map(s=>s.ap_name))];
+  dr.innerHTML=`<div style="display:flex;align-items:center;gap:10px"><h2>${esc(cname(c))}</h2><span class="sp" style="flex:1"></span><button id="dclose">Close</button></div>
+    <div class="meta mono">${c.mac} ${c.hostname?"· "+esc(c.hostname):""}</div>
+    <div class="toolbar" style="margin-top:8px"><input id="alias" placeholder="Friendly name" value="${esc(c.alias||"")}"><button id="savealias">Save name</button></div>
+    <div class="kv">
+      <div><span>Status</span>${c.online?'<b style="color:var(--good)">Online</b>':"Offline · "+ago(c.last_seen)}</div>
+      <div><span>Wi-Fi</span>${c.wifi_gen?"Wi-Fi "+c.wifi_gen:"?"} <span class="meta">${esc(c.phymode||"")}</span></div>
+      <div><span>Airtime now</span>${pct(c.airtime_pct)}</div>
+      <div><span>AP</span>${esc(c.ap_name||c.ap_ip)}</div><div><span>Band / ch</span>${band(c.radio,c.channel)} · ${c.channel}</div>
+      <div><span>SNR / RSSI*</span>${c.snr} dB / ${c.rssi} dBm</div><div><span>Tx / Rx rate</span>${mbps(c.tx_rate)} / ${mbps(c.rx_rate)}</div>
+      <div><span>IP</span>${esc(c.ip)}</div><div><span>SSID / VLAN</span>${esc(c.ssid)} / ${c.vlan}</div>
+      <div><span>Connected</span>${dur(c.uptime)}</div><div><span>First seen</span>${fmtTime(c.first_seen)}</div>
+      <div><span>Data rx / tx</span>${bytes(c.rx_bytes)} / ${bytes(c.tx_bytes)}</div>
+    </div>
+    <div class="card"><h4>Signal (SNR, dB)${aps.length>1?" by AP":""}</h4><div id="d-snr"></div></div>
+    <div class="card" style="margin-top:10px"><h4>PHY rate</h4><div id="d-rate"></div></div>
+    <div class="card" style="margin-top:10px"><h4>Throughput</h4><div id="d-tput"></div></div>
+    <div class="card" style="margin-top:10px"><h4>Airtime used (% of radio time)</h4><div id="d-air"></div></div>
+    <h4>Events</h4><div class="list">${evRows(h.events)||'<p class="muted" style="padding:8px 12px">None in range.</p>'}</div>
+    <h4>Syslog mentioning this MAC</h4><div class="list">${slRows(h.syslog)||'<p class="muted" style="padding:8px 12px">None in range.</p>'}</div>`;
+  const byAp=aps.map((a,i)=>({name:aps.length>1?a:"",color:COLORS[i%6],points:S.map(s=>[s.ts,s.ap_name===a?s.snr:null])}));
+  lineChart($("#d-snr"),byAp,{fmt:v=>Math.round(v)+" dB",yMin:0});
+  lineChart($("#d-rate"),[{name:"Tx",color:COLORS[0],points:S.map(s=>[s.ts,s.tx_rate])},{name:"Rx",color:COLORS[1],points:S.map(s=>[s.ts,s.rx_rate])}],{fmt:mbps,yMin:0,step:true});
+  lineChart($("#d-tput"),[{name:"From client (rx)",color:COLORS[2],points:S.map(s=>[s.ts,s.rx_bytes_bps])},{name:"To client (tx)",color:COLORS[3],points:S.map(s=>[s.ts,s.tx_bytes_bps])}],{fmt:bps,yMin:0});
+  lineChart($("#d-air"),[{name:"",color:COLORS[4],points:S.map(s=>[s.ts,s.airtime_pct])}],{fmt:pct,yMin:0});
+  $("#dclose").onclick=()=>{dr.classList.remove("open");state.drawerMac=null};
+  $("#savealias").onclick=async()=>{await api("/api/alias",{method:"POST",body:JSON.stringify({mac,alias:$("#alias").value})});await loadClients();openClient(mac)};
+}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){$("#drawer").classList.remove("open");state.drawerMac=null}});
+
+/* ---------- events / syslog / radios ---------- */
+const evRows=ev=>ev.map(e=>`<div class="ev"><span class="muted">${fmtTime(e.ts)}</span><span class="et ${e.type}">${e.type.replace("_"," ")}</span><span>${esc(e.detail)}</span></div>`).join("");
+const SEV=["emerg","alert","crit","err","warn","notice","info","debug"];
+const slRows=sl=>sl.map(l=>`<div class="ev"><span class="muted">${fmtTime(l.ts)}</span><span class="et">${SEV[l.severity]??""}</span><span class="mono">${esc(l.host||l.src)} ${esc(l.msg)}</span></div>`).join("");
+async function loadEvents(){const t=$("#evtype").value;$("#evlist").innerHTML=evRows(await api("/api/events?limit=400"+(t?"&types="+t:"")))||'<p class="muted" style="padding:8px 12px">No events yet.</p>'}
+async function loadSyslog(){const r=await api("/api/syslog?limit=400&q="+encodeURIComponent($("#slq").value));$("#slcount").textContent=r.length+" shown";
+  $("#sllist").innerHTML=slRows(r)||`<p class="muted" style="padding:8px 12px">No syslog received yet. Point the APs at this machine: <span class="mono">logging server &lt;this-PC-IP&gt;</span></p>`}
+async function loadRadios(){
+  const [ser,util]=await Promise.all([api("/api/radios?hours="+hours()),api("/api/util?hours="+hours())]);const keys=Object.keys(ser).sort();
+  const ukeys=Object.keys(util).sort();
+  $("#rcharts").innerHTML=`<div class="card"><h4>Channel utilization (%) · how busy the channel is, incl. neighbours</h4><div id="rc-cu"></div></div><div class="card"><h4>Interference (%) · non-Wi-Fi and other networks' energy</h4><div id="rc-if"></div></div>`+
+    `<div class="card"><h4>Client airtime per radio (%)</h4><div id="rc-air"></div></div><div class="card"><h4>Tx retry rate (%)</h4><div id="rc-rt"></div></div>`+
+    `<div class="card"><h4>Clients per radio</h4><div id="rc-cl"></div></div><div class="card"><h4>Noise floor (dBm)</h4><div id="rc-nf"></div></div>`+
+    keys.map((k,i)=>`<div class="card"><h4>${esc(k)} throughput</h4><div id="rc-${i}"></div></div>`).join("");
+  const mk=f=>keys.map((k,i)=>({name:k,color:COLORS[i%6],points:ser[k].map(r=>[r.ts,r[f]])}));
+  if(ukeys.length){
+    const mu=f=>ukeys.map((k,i)=>({name:k,color:COLORS[i%6],points:util[k].map(r=>[r.ts,r[f]])}));
+    lineChart($("#rc-cu"),mu("total"),{yMin:0,fmt:pct});lineChart($("#rc-if"),mu("intf"),{yMin:0,fmt:pct});
+  } else { $("#rc-cu").innerHTML=NOCLI; $("#rc-if").innerHTML=NOCLI; }
+  lineChart($("#rc-air"),mk("airtime_pct"),{yMin:0,fmt:pct});
+  lineChart($("#rc-rt"),mk("retry_pct"),{yMin:0,fmt:pct});
+  lineChart($("#rc-cl"),mk("clients"),{yMin:0,fmt:v=>Math.round(v),step:true});
+  lineChart($("#rc-nf"),mk("noise"),{fmt:v=>Math.round(v)});
+  keys.forEach((k,i)=>lineChart($("#rc-"+i),[{name:"In",color:COLORS[0],points:ser[k].map(r=>[r.ts,r.in_octets_bps])},{name:"Out",color:COLORS[1],points:ser[k].map(r=>[r.ts,r.out_octets_bps])}],{fmt:bps,yMin:0}));
+}
+/* ---------- trends & change log ---------- */
+const HM_FMT={util:v=>Math.round(v)+"%",intf:v=>Math.round(v)+"%",retry:v=>v.toFixed(1)+"%",airtime:v=>v.toFixed(1)+"%",
+  clients:v=>Math.round(v),weak:v=>Math.round(v),snr:v=>Math.round(v)+" dB"};
+function fillSelects(){
+  const s=state.summary;if(!s)return;
+  const keep=(sel,opts)=>{const el=$(sel),v=el.value,first=el.options[0].outerHTML;el.innerHTML=first+opts;el.value=v};
+  keep("#hmradio",s.aps.flatMap(a=>(a.radios||[]).map(r=>`<option value="${a.ip}|${r.ifname}">${esc(a.name)} ${band(r.ifname,r.channel)}</option>`)).join(""));
+  keep("#annap",s.aps.map(a=>`<option value="${a.ip}">${esc(a.name)}</option>`).join(""));
+}
+async function loadHeatmap(){
+  const m=$("#hmmetric").value,[ap,radio]=($("#hmradio").value||"|").split("|");
+  const cells=await api(`/api/heatmap?metric=${m}&ap=${ap}&radio=${radio}&days=${$("#hmdays").value}`);
+  if(!cells.length){$("#heatmap").innerHTML='<p class="muted">No data for this metric yet.</p>';return}
+  const days=[...new Set(cells.map(c=>c.day))].sort().reverse(),map={};cells.forEach(c=>map[c.day+"|"+c.hour]=c.value);
+  const vals=cells.map(c=>c.value).filter(v=>v!=null),lo=Math.min(...vals),hi=Math.max(...vals);
+  const fmt=HM_FMT[m],good=m==="snr";
+  const cell=v=>{if(v==null)return`<div style="background:var(--panel2)"></div>`;
+    const t=hi>lo?(v-lo)/(hi-lo):.5,col=good?"var(--good)":"var(--accent)";
+    return `<div title="${fmt(v)}" style="background:color-mix(in srgb, ${col} ${Math.round(12+t*78)}%, transparent);color:${t>.55?"#fff":"var(--text)"}">${hi>=10||m==="weak"||m==="clients"?Math.round(v):v.toFixed(1)}</div>`};
+  const hdr=`<div class="lab"></div>`+[...Array(24).keys()].map(h=>`<div class="lab" style="justify-content:center">${h}</div>`).join("");
+  const rows=days.map(d=>{const dt=new Date(d+"T12:00");return `<div class="lab">${dt.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})}</div>`+
+    [...Array(24).keys()].map(h=>cell(map[d+"|"+h])).join("")}).join("");
+  $("#heatmap").innerHTML=`<div class="hmwrap"><div class="hm">${hdr}${rows}</div></div>
+    <div class="meta" style="margin-top:6px">Local time. Range ${fmt(lo)} – ${fmt(hi)}. ${good?"Darker = better.":"Darker = more."} Empty = no samples that hour.</div>`;
+}
+const CMP_ROWS=[["util","Channel busy (worst radio)","%",-1],["intf","Interference (worst radio)","%",-1],["retry","Tx retries (worst radio)","%",-1],["airtime","Client airtime (worst radio)","%",0],
+  ["clients","Clients","",0],["weak","Weak clients","",-1],["snr","Avg client SNR"," dB",1]];
+async function loadAnnotations(){
+  state.ann=await api("/api/annotations");
+  if(state.tab!=="trends")return;
+  if(!state.ann.length){$("#annlist").innerHTML='<p class="muted">No changes logged yet. Log one right after you change something on the APs.</p>';return}
+  const cmps=await Promise.all(state.ann.map(a=>api(`/api/compare/${a.id}?hours=24`)));
+  $("#annlist").innerHTML=state.ann.map((a,i)=>{const c=cmps[i];let body;
+    if(!c||!c.before){body=`<p class="meta">Comparison appears once there are at least 10 minutes of data after the change.</p>`}
+    else if(c.before.clients==null&&c.before.util==null){body=`<p class="meta">No data from ${esc(c.baseline)} to compare against yet (collection hadn't started). After: busiest radio ${c.after.util??"–"}% busy, ${c.after.clients??"–"} clients, avg SNR ${c.after.snr??"–"} dB.</p>`}
+    else body=`<table class="cmp"><tr><th></th><th>Before</th><th>After</th><th>Change</th></tr>`+CMP_ROWS.map(([k,l,u,dir])=>{
+      const b=c.before[k],af=c.after[k];if(b==null&&af==null)return"";
+      const d=(af!=null&&b!=null)?af-b:null,better=d==null||dir===0||Math.abs(d)<0.05?null:(d*dir>0);
+      return `<tr><td>${l}</td><td>${b==null?"–":b+u}</td><td>${af==null?"–":af+u}</td>
+        <td style="color:${better==null?"var(--muted)":better?"var(--good)":"var(--bad)"}">${d==null?"":(d>0?"+":"")+d.toFixed(1)+u}</td></tr>`}).join("")+
+      `</table><p class="meta">${c.hours_compared} h after vs ${esc(c.baseline)}${c.before.n?"":" · no SSH utilization data in the baseline"}. Short windows are noisy; trust a full day more.</p>`;
+    return `<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:10px;align-items:baseline">
+      <h4 style="margin:0;flex:1">${esc(a.text)}</h4><span class="meta">${esc(a.ap_name||"Whole network")} · ${fmtTime(a.ts)}</span>
+      <button data-del="${a.id}" style="padding:2px 8px">Delete</button></div>${body}</div>`}).join("");
+}
+$("#annlist").addEventListener("click",async e=>{const id=e.target.dataset.del;if(!id||!confirm("Delete this change entry?"))return;
+  await api("/api/annotations/delete",{method:"POST",body:JSON.stringify({id:+id})});loadAnnotations()});
+$("#annadd").onclick=async()=>{const text=$("#anntext").value.trim();if(!text)return $("#anntext").focus();
+  await api("/api/annotations",{method:"POST",body:JSON.stringify({text,ap_ip:$("#annap").value||null})});
+  $("#anntext").value="";loadAnnotations()};
+["#hmmetric","#hmradio","#hmdays"].forEach(s=>$(s).addEventListener("change",loadHeatmap));
+async function loadTrends(){fillSelects();await Promise.all([loadHeatmap(),loadAnnotations()])}
+const markers=()=>(state.ann||[]).map(a=>({ts:a.ts,text:(a.ap_name?a.ap_name+": ":"")+a.text}));
+
+let nData=null;
+const NOCLI=`<p class="muted" style="padding:8px 0">No CLI data yet. Create <span class="mono">ssh_login.json</span> with the read-only login and restart the collector (<span class="mono">python run.py</span>). Data appears within a few minutes.</p>`;
+function renderScores(sc){
+  if(!sc.length){$("#cscores").innerHTML=NOCLI;return}
+  $("#cscores").innerHTML=sc.map(r=>{
+    // ACSP cost is signed: lower (including negative) is better. Bars are scaled from the best to the worst channel.
+    const costs=r.channels.map(c=>c.cost), lo=Math.min(...costs), hi=Math.max(...costs);
+    const best=r.channels.filter(c=>c.cost===lo).map(c=>c.channel);
+    const cells=r.channels.map(c=>{
+      const v=c.cost, t=hi>lo?(v-lo)/(hi-lo):0;
+      const col=v===lo?"var(--good)":t>0.6?"var(--bad)":t>0.25?"var(--warn)":"var(--text)";
+      const cur=c.channel===r.current;
+      return `<div style="display:flex;align-items:center;gap:8px;font-size:13px;${cur?"font-weight:650":""}">
+        <span style="width:62px;white-space:nowrap">${cur?"● ":""}ch ${c.channel}</span>
+        <span style="flex:1;height:8px;background:var(--panel2);border-radius:4px;overflow:hidden"><i style="display:block;height:100%;width:${Math.max(3,t*100)}%;background:${col}"></i></span>
+        <span class="num" style="width:96px;color:${col}">${c.cost}${c.avg_cost!=null&&c.samples>1?` <span class="meta">(${c.avg_cost})</span>`:""}</span></div>`}).join("");
+    const advice=r.current!=null&&!best.includes(r.current)?`<div class="meta" style="color:var(--warn);margin-top:6px">ACSP currently rates ch ${best.join("/")} better than ch ${r.current}</div>`:"";
+    return `<div class="ap"><h3>${esc(r.ap)} <span class="meta">${esc(r.radio)} · ${band(r.radio,r.channels[0]?.channel)} · ${ago(r.ts)}</span></h3>
+      <div style="display:grid;gap:3px;margin-top:6px;${r.channels.length>6?"max-height:220px;overflow:auto":""}">${cells}</div>${advice}</div>`}).join("");
+}
+async function loadNeighbors(){
+  renderScores(await api("/api/channels?hours=24"));
+  nData=await api("/api/neighbors?hours=1");
+  if(!nData.neighbors.length){$("#nsum").innerHTML=NOCLI;$("#ntable tbody").innerHTML="";$("#ncount").textContent="";return}
+  $("#nsum").innerHTML=nData.radios.map(r=>`<div class="ap"><h3>${esc(r.ap)} <span class="meta">${esc(r.ifname)} · ${band(r.ifname,r.channel)} · ch ${r.channel}${r.width?" / "+r.width+" MHz":""}</span></h3>
+    <div style="font-size:22px;font-weight:650;color:${r.strong>=5?"var(--bad)":r.strong>=2?"var(--warn)":"var(--good)"}">${r.strong} <span class="meta" style="font-size:13px;font-weight:400">strong overlapping networks (≥ −75 dBm)</span></div>
+    <div class="meta">${r.overlapping} overlapping in total${r.strongest!=null?` · strongest ${r.strongest} dBm`:""}</div></div>`).join("");
+  renderNeighbors();
+}
+function renderNeighbors(){
+  if(!nData)return;
+  const f=$("#nfilter").value.toLowerCase(),b=$("#nband").value,only=$("#nonly").checked;
+  const rows=nData.neighbors.filter(n=>!n.ours&&(!only||n.overlaps.length)&&(!b||(b==="2"?n.channel<=14:n.channel>14))&&(!f||(n.ssid+" "+n.bssid).toLowerCase().includes(f)));
+  $("#ncount").textContent=rows.length+" networks";
+  $("#ntable tbody").innerHTML=rows.map(n=>`<tr style="cursor:default"><td>${n.ssid?esc(n.ssid):'<span class="muted">(hidden)</span>'}</td><td class="mono">${n.bssid}</td>
+    <td>${n.channel<=14?"2.4 GHz":"5 GHz"}</td><td class="num">${n.channel}</td><td>${esc(n.width)}</td>
+    <td class="num" style="color:${n.rssi>=-65?"var(--bad)":n.rssi>=-75?"var(--warn)":"inherit"}">${n.rssi} dBm</td>
+    <td>${n.heard.map(h=>`${esc(h.ap)} <span class="meta">${h.rssi}</span>`).join(", ")}</td>
+    <td>${n.overlaps.map(o=>`<span class="chip">${esc(o)}</span>`).join(" ")}</td></tr>`).join("");
+}
+["#nfilter","#nband","#nonly"].forEach(s=>$(s).addEventListener("input",renderNeighbors));
+$("#evtype").addEventListener("change",loadEvents);
+let slT;$("#slq").addEventListener("input",()=>{clearTimeout(slT);slT=setTimeout(loadSyslog,250)});
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===b));state.tab=b.dataset.tab;
+  document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hidden",s.id!=="t-"+state.tab));
+  try{localStorage.setItem("aeromon.tab",state.tab)}catch(e){} refreshTab()});
+function refreshTab(){return {events:loadEvents,syslog:loadSyslog,radios:loadRadios,neighbors:loadNeighbors,trends:loadTrends,clients:()=>{}}[state.tab]()}
+$("#range").addEventListener("change",()=>{refreshTab();if(state.drawerMac)openClient(state.drawerMac)});
+$("#pollnow").onclick=async()=>{$("#pollnow").textContent="Polling…";await api("/api/poll",{method:"POST",body:"{}"});setTimeout(async()=>{await refresh();$("#pollnow").textContent="Poll now"},4000)};
+
+async function refresh(){
+  await loadClients();await loadSummary();
+  if(state.tab!=="trends")state.ann=await api("/api/annotations");   // chart markers
+  await refreshTab()}
+try{const t=localStorage.getItem("aeromon.tab");if(t)document.querySelector(`.tab[data-tab="${t}"]`)?.click()}catch(e){}
+refresh();setInterval(refresh,15000);
+</script>
+</body>
+</html>

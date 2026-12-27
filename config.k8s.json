@@ -1,0 +1,12 @@
+{
+  "aps": ["10.10.101.44", "10.10.101.45", "10.10.101.46", "192.168.0.121"],
+  "poll_seconds": 30,
+  "retention_days": 30,
+  "db": "/data/aeromon.db",
+  "db_journal_mode": "DELETE",
+  "backup_dir": "/data/backup",
+  "backup_keep": 7,
+  "known_hosts_file": "/data/ssh_known_hosts",
+  "web_port": 8650,
+  "syslog_port": 5514
+}

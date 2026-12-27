@@ -1,0 +1,15 @@
+# Everything is ignored unless listed here: walks, databases and logins hold client names and passwords.
+*
+!.gitignore
+!README.md
+!run.py
+!snmpwalk.py
+!config.k8s.json
+!ssh_login.example.json
+!kustomization.yaml
+!store-login.ps1
+!aeromon.yaml
+!aeromon/
+!aeromon/*.py
+!aeromon/static/
+!aeromon/static/index.html

@@ -1,0 +1,16 @@
+resources:
+  - aeromon.yaml
+configMapGenerator:
+  - name: code
+    namespace: aeromon
+    files:
+      - run.py
+      - config.json=config.k8s.json
+      - __init__.py=aeromon/__init__.py
+      - cli.py=aeromon/cli.py
+      - poller.py=aeromon/poller.py
+      - snmp.py=aeromon/snmp.py
+      - store.py=aeromon/store.py
+      - syslogd.py=aeromon/syslogd.py
+      - web.py=aeromon/web.py
+      - index.html=aeromon/static/index.html
