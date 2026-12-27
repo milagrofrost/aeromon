@@ -48,21 +48,36 @@ spec:
   volumeName: nfs-aeromon
   resources: {requests: {storage: 1Gi}}
 ---
+# The web page. It has to keep the default traffic policy: with Local, the Gateway finds no healthy
+# upstream.
 apiVersion: v1
 kind: Service
 metadata:
   name: service
   namespace: aeromon
   labels: {app: aeromon, service-type: internal}
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster
+  selector: {app: aeromon}
+  ports:
+  - {name: web, port: 80, targetPort: 8650}
+---
+# Syslog from the access points, on its own address.
+apiVersion: v1
+kind: Service
+metadata:
+  name: syslog
+  namespace: aeromon
+  labels: {app: aeromon, service-type: internal}
   annotations:
     lbipam.cilium.io/ips: "10.10.100.68"
 spec:
   type: LoadBalancer
-  # Local keeps the sender's address, so a syslog message shows which access point sent it.
+  # Local keeps the sender's address, so a message shows which access point sent it.
   externalTrafficPolicy: Local
   selector: {app: aeromon}
   ports:
-  - {name: web, port: 80, targetPort: 8650}
   - {name: syslog, port: 514, targetPort: 5514, protocol: UDP}
 ---
 apiVersion: apps/v1
