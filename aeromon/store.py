@@ -78,18 +78,30 @@ CLIENT_FIELDS = ["ap_ip", "ifname", "radio", "ip", "hostname", "ssid", "vlan",
 
 
 class Store:
-    def backup(self, folder, keep=7):
-        """One consistent copy a day, newest `keep` kept."""
+    def backup(self, folder, keep=7, pages=2000, pause=0.05):
+        """One consistent copy a day, newest `keep` kept. Copied a few MB at a time, letting go of the
+        lock in between, so polling and the page carry on. Writes made meanwhile (all through this
+        connection) go into the copy too."""
         os.makedirs(folder, exist_ok=True)
         dest = os.path.join(folder, time.strftime("aeromon-%Y-%m-%d.db"))
         if not os.path.exists(dest):
-            with self.lock:
-                out = sqlite3.connect(dest + ".tmp")
-                try:
-                    self.db.backup(out)
-                finally:
-                    out.close()
-            os.replace(dest + ".tmp", dest)
+            tmp = dest + ".tmp"
+            if os.path.exists(tmp):
+                os.remove(tmp)
+
+            def breathe(status, remaining, total):
+                if remaining:
+                    self.lock.release()
+                    time.sleep(pause)
+                    self.lock.acquire()
+
+            out = sqlite3.connect(tmp)
+            try:
+                with self.lock:
+                    self.db.backup(out, pages=pages, progress=breathe)
+            finally:
+                out.close()
+            os.replace(tmp, dest)
         for old in sorted(glob.glob(os.path.join(folder, "aeromon-*.db")))[:-keep]:
             os.remove(old)
 
@@ -422,13 +434,46 @@ class Store:
                 "after": self._window(n["ap_ip"], t, t + span)}
 
     def util_history(self, hours):
-        since = time.time() - hours * 3600
-        rows = self.q("SELECT u.*, a.name AS ap_name FROM util_samples u LEFT JOIN aps a ON a.ip=u.ap_ip "
-                      "WHERE u.ts>? ORDER BY u.ap_ip, u.ifname, u.ts", (since,))
+        return self._radio_series("util_samples", hours, means=("total", "tx", "rx", "intf", "crc_pct", "tx_err_pct"))
+
+    def _radio_series(self, table, hours, **kw):
+        """One list per radio for the charts, averaged down to what a chart can show."""
+        rows = self._averaged(table, "ts>?", (time.time() - hours * 3600,), ("ap_ip", "ifname"), hours, **kw)
         series = {}
         for r in rows:
             series.setdefault(f"{r['ap_name']} {r['ifname']}", []).append(r)
         return series
+
+    def _averaged(self, table, where, args, series, hours, means=(), counters=(), wrap=0):
+        """Rows of `table`, one per time bucket for each series (and AP), oldest first within a series.
+
+        Rates are worked out between neighbouring readings before averaging, because a 32-bit byte
+        counter can wrap more than once inside a long bucket. Each counter gets <name>_bps, with wraps
+        handled and resets left out. Other columns keep the bucket's last value. All of it happens in
+        SQLite, so a month of readings never has to fit in memory."""
+        bucket = _bucket(hours)
+        rates = ""
+        for c in counters:
+            d = f"({c} - LAG({c}) OVER w)"
+            # a fall is a wrap only if it is a small one; a 64-bit counter never wraps in practice
+            wrapped = f"WHEN {d} + {wrap} <= {wrap // 2} THEN {d} + {wrap} " if wrap and wrap < 2 ** 63 else ""
+            rates += (f", CASE WHEN ts > LAG(ts) OVER w AND ap_ip = LAG(ap_ip) OVER w THEN "
+                      f"(CASE WHEN {d} >= 0 THEN {d} {wrapped}END) * 8.0 / (ts - LAG(ts) OVER w) END AS {c}_bps")
+        averaged = [*means, *(c + "_bps" for c in counters)]
+        group = list(dict.fromkeys([*series, "ap_ip"]))
+        sql = (f"WITH x AS (SELECT t.*{rates} FROM {table} t WHERE {where} "
+               f"WINDOW w AS (PARTITION BY {', '.join(series)} ORDER BY ts)), "
+               f"y AS (SELECT x.*, MAX(ts) AS last_ts{''.join(f', AVG({m}) AS mean_{m}' for m in averaged)} "
+               f"FROM x GROUP BY {', '.join(group)}, CAST(ts / {bucket!r} AS INT)) "
+               f"SELECT y.*, a.name AS ap_name FROM y LEFT JOIN aps a ON a.ip=y.ap_ip "
+               f"ORDER BY {', '.join('y.' + g for g in series)}, y.ts")
+        out = self.q(sql, args)
+        for r in out:
+            del r["last_ts"]
+            for m in averaged:
+                v = r.pop("mean_" + m)
+                r[m] = None if v is None else round(v, 1)
+        return out
 
     def add_syslog(self, src, severity, host, msg, mac):
         with self.lock:
@@ -484,25 +529,17 @@ class Store:
 
     def client_history(self, mac, hours):
         since = time.time() - hours * 3600
-        samples = self.q("SELECT s.*, a.name AS ap_name FROM client_samples s LEFT JOIN aps a ON a.ip=s.ap_ip "
-                         "WHERE mac=? AND ts>? ORDER BY ts", (mac, since))
-        _add_rates(samples, ("rx_bytes", "tx_bytes"), 2 ** 32)
+        samples = self._averaged("client_samples", "mac=? AND ts>?", (mac, since), ("mac",), hours,
+                                 means=("snr", "rssi", "tx_rate", "rx_rate", "airtime_pct"),
+                                 counters=("rx_bytes", "tx_bytes"), wrap=2 ** 32)
         events = self.q("SELECT * FROM events WHERE mac=? AND ts>? ORDER BY ts DESC LIMIT 200", (mac, since))
         logs = self.q("SELECT * FROM syslog WHERE mac=? AND ts>? ORDER BY ts DESC LIMIT 200", (mac, since))
         info = self.q("SELECT c.*, a.name AS ap_name FROM clients c LEFT JOIN aps a ON a.ip=c.ap_ip WHERE mac=?", (mac,))
         return {"client": info[0] if info else None, "samples": samples, "events": events, "syslog": logs}
 
     def ap_history(self, hours):
-        since = time.time() - hours * 3600
-        rows = self.q("SELECT s.ts,s.ap_ip,s.ifname,s.channel,s.txpower,s.noise,s.clients,s.in_octets,s.out_octets,"
-                      "s.airtime_pct,s.retry_pct,a.name AS ap_name FROM radio_samples s LEFT JOIN aps a ON a.ip=s.ap_ip "
-                      "WHERE s.ts>? ORDER BY s.ap_ip,s.ifname,s.ts", (since,))
-        series = {}
-        for r in rows:
-            series.setdefault(f"{r['ap_name']} {r['ifname']}", []).append(r)
-        for s in series.values():
-            _add_rates(s, ("in_octets", "out_octets"), 2 ** 64)
-        return series
+        return self._radio_series("radio_samples", hours, means=("noise", "clients", "airtime_pct", "retry_pct"),
+                                  counters=("in_octets", "out_octets"), wrap=2 ** 64)
 
     def events(self, limit=300, types=None):
         if types:
@@ -518,21 +555,12 @@ class Store:
         return self.q("SELECT * FROM syslog ORDER BY ts DESC LIMIT ?", (limit,))
 
 
-def _add_rates(samples, fields, wrap):
-    """Add <field>_bps from consecutive counter samples (handles wrap and resets)."""
-    prev = None
-    for s in samples:
-        for f in fields:
-            s[f + "_bps"] = None
-            if prev and s.get(f) is not None and prev.get(f) is not None and s["ts"] > prev["ts"] \
-                    and s.get("ap_ip") == prev.get("ap_ip"):
-                d = s[f] - prev[f]
-                if d < 0:
-                    d += wrap
-                    if d > wrap // 2:     # counter reset rather than wrap
-                        continue
-                s[f + "_bps"] = d * 8 / (s["ts"] - prev["ts"])
-        prev = s
+CHART_POINTS = 500
+
+
+def _bucket(hours):
+    """Seconds each chart point covers. Short ranges keep every 30-second reading."""
+    return max(1.0, hours * 3600 / CHART_POINTS)
 
 
 def _fmt_dur(sec):

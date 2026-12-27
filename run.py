@@ -97,6 +97,21 @@ class Collector:
     def __init__(self, cfg, store):
         self.cfg, self.store = cfg, store
         self._lock = threading.Lock()
+        self._backup = None
+
+    def start_backup(self):
+        """Copy the database on a thread of its own, so polling never waits for it."""
+        if self._backup and self._backup.is_alive():
+            return
+
+        def run():
+            try:
+                self.store.backup(os.path.join(HERE, self.cfg["backup_dir"]), self.cfg["backup_keep"])
+            except Exception:
+                log.exception("backup failed")
+
+        self._backup = threading.Thread(target=run, name="backup", daemon=True)
+        self._backup.start()
 
     def poll_once(self):
         if not self._lock.acquire(blocking=False):
@@ -129,7 +144,7 @@ class Collector:
                     self.store.prune(self.cfg["retention_days"])
                     last_prune = t0
                     if self.cfg["backup_dir"]:
-                        self.store.backup(os.path.join(HERE, self.cfg["backup_dir"]), self.cfg["backup_keep"])
+                        self.start_backup()
             except Exception:
                 log.exception("poll cycle failed")
             time.sleep(max(1, self.cfg["poll_seconds"] - (time.time() - t0)))
