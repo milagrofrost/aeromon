@@ -14,3 +14,7 @@ configMapGenerator:
       - syslogd.py=aeromon/syslogd.py
       - web.py=aeromon/web.py
       - index.html=aeromon/static/index.html
+# Each change to the code makes a new ConfigMap. Argo CD doesn't prune, so tell it the old ones are fine.
+generatorOptions:
+  annotations:
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
