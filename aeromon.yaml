@@ -188,7 +188,6 @@ spec:
   - backendRefs:
     - name: service
       port: 80
-    matches: null
 ---
 apiVersion: networking.cfargotunnel.com/v1alpha1
 kind: TunnelBinding
